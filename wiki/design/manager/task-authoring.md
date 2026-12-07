@@ -49,8 +49,19 @@ class MyTaskEnvCfg(ManagerBasedEnvCfg):
     terminations: dict = {}
 ```
 
-Manager group 可以使用普通 `dict[str, TermCfg]`，也可以使用对应的 typed group。归一化会保留声明顺序；该顺序决定 action
-切片、observation layout 和同组 term 的执行顺序。
+Actions、commands、rewards、terminations 和 sim reset 配置可以使用普通 `dict[str, TermCfg | None]`，也可以使用对应的原生 typed group；events 使用 dict。Observations 使用原生 `ManagerObservationsCfg` 或 group 字典，每组使用原生 `ManagerObservationGroupCfg` 或 term 字典。不接受任意普通 dataclass 作为原生分组。
+
+经 Hydra/OmegaConf structured 配置加载时，具体 task 必须为所选配置形式覆写具体字段类型，例如 `rewards: TaskRewardsCfg = TaskRewardsCfg()`；dict sim reset 使用 `sim_reset: dict[str, ResetTermCfg | None]`。不要把“原生分组或 dict”写成字段的容器 Union，OmegaConf 不支持该 schema。Observations 同样需要覆写为所选的具体容器类型；Python 直接构造能够接受某种值，不等于继承的 schema 能序列化该值。需要通过 Hydra/OmegaConf 将某个具名 term 覆写为 `None` 时，该 term 字段本身也须标注为 `TermCfg | None`，否则 structured schema 会按非空字段拒绝该覆写。
+
+所有 term 声明均可用 `None` 禁用，在工厂调用、query/write 收集和输出槽位分配之前过滤；observation group 也可用 `None` 删除，但最终必须保留非空的 `policy`。归一化返回新的有序 dict，不修改源配置，也不构造 runtime term。剩余有效 term 的相对顺序保持不变，该顺序决定 action 切片、observation layout 和同组执行顺序；删除 action/observation term 会改变布局，不保证已有 policy/checkpoint 兼容。
+
+```python
+@configclass
+class TaskRewardsCfg(BaseRewardsCfg):
+    undesired_contacts: ContactRewardCfg | None = None
+```
+
+`None` 与 reward 的 `weight=0` 不同：零权重仍构建 term、收集其依赖并保留输出槽位，维持原有计算行为。非 `None` 的非法值在构建期报错，不作为禁用简写。Observation 原生组仅把 `history_length`、`flatten_history_dim` 当作组级选项，其余字段按 term 校验；字典组的每个条目都必须为 term 配置或 `None`。构建后修改声明不自动重建当前 runtime。
 
 各组职责如下：
 
@@ -84,6 +95,36 @@ class MyTaskEnvCfg(ManagerBasedEnvCfg):
 ```
 
 ## 3. Term 创建与字段
+
+### 无状态 functional Reward / Termination
+
+简单数值函数可直接通过 `FunctionalRewardCfg` 或 `FunctionalTerminationCfg` 声明；二者从 `motrix_env_core.manager` 公共入口导入，也可从各自定义模块导入。
+
+```python
+from motrix_env_core.manager import FunctionalRewardCfg, ManagerContext
+from motrix_env_core.sim.read import JointVelocityQuery
+
+
+def joint_speed_l2(ctx: ManagerContext, joint_vel: torch.Tensor, *, scale: float = 1.0) -> torch.Tensor:
+    return joint_vel.square().sum(dim=-1) * scale
+
+
+speed_penalty = FunctionalRewardCfg(
+    func=joint_speed_l2,
+    weight=-0.01,
+    params={"joint_vel": JointVelocityQuery(joints=("left_knee", "right_knee"))},
+)
+```
+
+函数首参数必须注解为 `ManagerContext`。构建期按名称绑定 `params`，支持默认值、positional-only 和 keyword-only；拒绝 `*args`/`**kwargs`、callable class、partial、bound method 和异步/生成器函数。只支持与 native term 相同的静态参数类型；query 被收集并解析为当前批次 tensor，不根据参数名隐式注入 command 或 simulator 数据。
+
+默认参数每次构建时复制，显式 tensor/kernel-data 参数沿用 native 借用语义；term 不应写入输入数据。修改配置字典不自动更新已构建调用，不能用 functional callback 隐藏状态推进或 simulator 写入。复杂模型解析及有状态逻辑继续使用 typed 工厂与现有生命周期。
+
+Functional term 与 typed term 可混用，同一 termination cfg 类型可声明多个具名实例，但重复 metric 名称仍报错。`None` 在工厂前过滤，`weight=0` 不裁剪。数值执行仍进入同一融合 kernel，没有额外逐 term eager 调度。
+
+直接用 OmegaConf structured 构造带 callable 的结构化配置需设置 `flags={"allow_objects": True}`；这不代表普通 YAML 能保存函数。训练 CLI 仍通过 registry 创建环境，未为此改变全局 Hydra 配置。
+
+### Typed term 工厂与 kernel-data
 
 各 term cfg 通过 `__call__()` 创建 concrete runtime term。Concrete term 使用 plain frozen dataclass（kernel-data record）声明固定字段：
 

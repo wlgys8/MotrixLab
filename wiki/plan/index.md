@@ -13,5 +13,7 @@
 
 ## 文档列表
 
+- [Manager API 对齐 TODO](manager-api-alignment.md) — 在保留 torch.compile 性能与现有生命周期的前提下，对齐 IsaacLab/mjlab 的声明体验；包含分阶段任务、设计确认门槛和验收矩阵。
+
 - [fastsac-async-multi-learner.md](fastsac-async-multi-learner.md) — FastSAC 单机多卡（多 learner × DDP）实施计划
 - [motion-multi-clip-infra.md](motion-multi-clip-infra.md) — 多 motion clip 训练基础设施（MotionLibrary + WbtMotionCommand 原地泛化）分阶段实施计划

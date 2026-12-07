@@ -28,8 +28,8 @@
   定义 group 级历史配置、step 返回 stacked obs 与按静态描述提取尾帧、reset/final 生命周期，以及 RL 侧 ring payload 组装、FastSAC 和 SuperMimic 的接入边界。
 - [Term 自声明 Sim Query 设计](./term-required-queries.md)
   定义 term 通过 `SimDataQuery` 参数自声明 sim 数据需求、与任务声明合并的 key 单一属主规则，以及 resolver 到批量 sim 视图的映射。
-- [IsaacLab ManagerCfg Adapter 设计](./isaaclab-manager-cfg-adapter.md)
-  定义 IsaacLab-like ManagerCfg 到 MotrixLab native term/query 配置的适配边界；本文是目标设计，尚未表示全部 API 已实现。
+- [Manager API 对齐设计](./isaaclab-manager-cfg-adapter.md)
+  定义与 IsaacLab/mjlab 对齐的配置、functional term、selector、观测处理与参数更新边界，保留原生编译执行和 Event 时机；实施见 [对齐 TODO](../../plan/manager-api-alignment.md)。
 - [Torch Manager 执行器设计](./torch-executor.md)
   定义 Torch 执行器（唯一数值执行器）的调度语义、批量 term ctx 约定与 resolver 分工。
 - [训练随机性与 Seed 所有权](../randomness-and-seeding.md)
